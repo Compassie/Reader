@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sequential Vanishing Reader</title>
+    <script src="https://webgazer.cs.brown.edu/webgazer.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 2;
+            padding: 40px;
+            background-color: #f4f4f9;
+            text-align: center;
+        }
+        #reader-area {
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            font-size: 24px;
+            text-align: left;
+            min-height: 300px;
+        }
+        .word {
+            display: inline-block;
+            margin-right: 8px;
+            transition: opacity 0.3s ease;
+            padding: 2px 4px;
+        }
+        .vanished {
+            opacity: 0 !important;
+            pointer-events: none;
+        }
+        #controls {
+            margin-bottom: 20px;
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:disabled { background: #ccc; }
+        #status { color: #666; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <input type="file" id="fileInput" accept=".txt">
+        <button id="startBtn">Start Eye Tracking</button>
+        <div id="status">Status: Waiting for file and calibration...</div>
+    </div>
+
+    <div id="reader-area">
+        Your text will appear here. Please upload a .txt file.
+    </div>
+
+    <script>
+        let currentWordIndex = 0;
+        const readerArea = document.getElementById('reader-area');
+        const fileInput = document.getElementById('fileInput');
+        const startBtn = document.getElementById('startBtn');
+        const status = document.getElementById('status');
+
+        // 1. Handle File Upload & Word Splitting
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const text = event.target.result;
+                const words = text.split(/\s+/);
+                
+                readerArea.innerHTML = ''; // Clear area
+                words.forEach((word, index) => {
+                    const span = document.createElement('span');
+                    span.innerText = word;
+                    span.classList.add('word');
+                    span.setAttribute('data-index', index);
+                    span.id = `word-${index}`;
+                    readerArea.appendChild(span);
+                });
+                status.innerText = "Text loaded. Position your face and click Start.";
+            };
+            reader.readAsText(file);
+        });
+
+        // 2. Setup Eye Tracking Logic
+        startBtn.addEventListener('click', () => {
+            status.innerText = "Initializing Camera... (Allow browser permission)";
+            
+            webgazer.setGazeListener((data, elapsedTime) => {
+                if (data == null) return;
+
+                // Find the element currently under the user's gaze coordinates (x, y)
+                const target = document.elementFromPoint(data.x, data.y);
+
+                if (target && target.classList.contains('word')) {
+                    const gazedIndex = parseInt(target.getAttribute('data-index'));
+
+                    // SEQUENTIAL LOGIC: 
+                    // Only vanish if the gazed word is the CURRENT one in order
+                    if (gazedIndex === currentWordIndex) {
+                        target.classList.add('vanished');
+                        currentWordIndex++;
+                        
+                        // Optional: Highlight next word or scroll
+                        status.innerText = `Reading word ${currentWordIndex}`;
+                    }
+                }
+            }).begin();
+
+            // Show the tracking dot (helpful for debugging)
+            webgazer.showVideoPreview(true).showPredictionPoints(true);
+            
+            startBtn.disabled = true;
+            status.innerText = "Tracking Active. Click around the screen to calibrate!";
+        });
+
+        // Ensure tracking stops if page is closed
+        window.onbeforeunload = function() {
+            webgazer.end();
+        };
+    </script>
+</body>
+</html>
